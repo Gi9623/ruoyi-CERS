@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Build, smoke-test, deploy and roll back ruoyi-CERS on the Aliyun ECS host.
+set -euo pipefail
+
+APP_ROOT=/opt/ruoyi
+ENV_FILE="$APP_ROOT/env"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk
+export JAVA_HOME
+export PATH="$JAVA_HOME/bin:$PATH"
+export MAVEN_OPTS="-Xmx512m"
+
+set -a
+# shellcheck disable=SC1090
+. "$ENV_FILE"
+set +a
+
+cd "$REPO_ROOT"
+echo "=== [ruoyi-CERS] building backend $(date -Is) ==="
+mvn -B clean package
+
+JAR="$(ls -1 ruoyi-admin/target/ruoyi-admin*.jar | head -n 1)"
+test -f "$JAR"
+
+echo "=== [ruoyi-CERS] building frontend $(date -Is) ==="
+cd ruoyi-ui
+npm install --no-audit --no-fund --legacy-peer-deps --prefer-offline
+NODE_OPTIONS="--openssl-legacy-provider --max-old-space-size=768" npm run build:prod
+test -f dist/index.html
+
+cd "$REPO_ROOT"
+mkdir -p "$APP_ROOT/app" "$APP_ROOT/web" "$RUOYI_PROFILE"
+rm -rf "$APP_ROOT/releases/prev"
+mkdir -p "$APP_ROOT/releases/prev/web"
+cp "$APP_ROOT/app/ruoyi-admin.jar" "$APP_ROOT/releases/prev/" 2>/dev/null || true
+if [ -f "$APP_ROOT/web/index.html" ]; then
+  cp -a "$APP_ROOT/web/." "$APP_ROOT/releases/prev/web/"
+fi
+
+echo "=== [ruoyi-CERS] deploying artifacts $(date -Is) ==="
+install -m 644 "$JAR" "$APP_ROOT/app/ruoyi-admin.jar.new"
+mv -f "$APP_ROOT/app/ruoyi-admin.jar.new" "$APP_ROOT/app/ruoyi-admin.jar"
+rm -rf "$APP_ROOT/web.new"
+cp -a ruoyi-ui/dist "$APP_ROOT/web.new"
+rm -rf "$APP_ROOT/web"
+mv "$APP_ROOT/web.new" "$APP_ROOT/web"
+
+systemctl restart ruoyi-cers
+systemctl enable ruoyi-cers >/dev/null
+
+echo "=== [ruoyi-CERS] smoke tests $(date -Is) ==="
+healthy=0
+for i in $(seq 1 60); do
+  code="$(curl -s -o /tmp/ruoyi-health.json -w '%{http_code}' http://127.0.0.1:8081/captchaImage || true)"
+  if [ "$code" = "200" ] && grep -q '"code":200' /tmp/ruoyi-health.json; then
+    healthy=1
+    break
+  fi
+  sleep 2
+done
+
+if [ "$healthy" != "1" ]; then
+  echo "BACKEND HEALTH CHECK FAILED"
+  journalctl -u ruoyi-cers -n 100 --no-pager || true
+  if [ -f "$APP_ROOT/releases/prev/ruoyi-admin.jar" ]; then
+    echo "rolling back to previous release"
+    cp -f "$APP_ROOT/releases/prev/ruoyi-admin.jar" "$APP_ROOT/app/ruoyi-admin.jar"
+    if [ -f "$APP_ROOT/releases/prev/web/index.html" ]; then
+      rm -rf "$APP_ROOT/web"
+      cp -a "$APP_ROOT/releases/prev/web" "$APP_ROOT/web"
+    fi
+    systemctl restart ruoyi-cers || true
+  fi
+  exit 1
+fi
+
+curl -fsS http://127.0.0.1/ | grep -q 'id="app"'
+curl -fsS http://127.0.0.1/prod-api/captchaImage | grep -q '"code":200'
+echo "=== [ruoyi-CERS] deployment and smoke tests passed $(date -Is) ==="

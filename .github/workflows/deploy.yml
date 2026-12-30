@@ -1,0 +1,29 @@
+name: CI/CD - ruoyi-CERS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ruoyi-cers-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, ecs, ruoyi-cers]
+    timeout-minutes: 45
+    steps:
+      - name: Fetch latest main and build / test / deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /opt/src/ruoyi-CERS
+          git remote set-url origin https://ghproxy.net/https://github.com/Gi9623/ruoyi-CERS.git
+          git fetch --depth 1 origin main
+          git checkout -B main FETCH_HEAD
+          git reset --hard FETCH_HEAD
+          bash deploy/ecs-deploy.sh
