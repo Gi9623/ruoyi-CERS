@@ -21,9 +21,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sudo -n bash -c '
+          set -euo pipefail
           cd /opt/src/ruoyi-CERS
-          git remote set-url origin https://ghproxy.net/https://github.com/Gi9623/ruoyi-CERS.git
-          git fetch --depth 1 origin main
+          ok=0
+          for u in \
+            https://ghproxy.net/https://github.com/Gi9623/ruoyi-CERS.git \
+            https://gh-proxy.com/https://github.com/Gi9623/ruoyi-CERS.git \
+            https://github.com/Gi9623/ruoyi-CERS.git; do
+            git remote set-url origin "$u"
+            if timeout 180 git fetch --depth 1 origin main; then ok=1; break; fi
+          done
+          test "$ok" = 1
           git checkout -B main FETCH_HEAD
           git reset --hard FETCH_HEAD
           bash deploy/ecs-deploy.sh
+          '

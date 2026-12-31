@@ -2,12 +2,19 @@
 # Build, smoke-test, deploy and roll back ruoyi-CERS on the Aliyun ECS host.
 set -euo pipefail
 
+if [ "$(id -u)" != "0" ]; then
+  # GitHub Actions runner runs as the unprivileged "gha" user; re-exec as root.
+  exec sudo -n bash "$0" "$@"
+fi
+
 APP_ROOT=/opt/ruoyi
 ENV_FILE="$APP_ROOT/env"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk
 export JAVA_HOME
-export PATH="$JAVA_HOME/bin:$PATH"
+# /opt/node16 is installed by deploy/ecs-bootstrap.sh: webpack 4 / Vue CLI 4
+# does not build on the ECS default Node 20 (legacy OpenSSL provider flag denied).
+export PATH="/opt/node16/bin:$JAVA_HOME/bin:$PATH"
 export MAVEN_OPTS="-Xmx512m"
 
 set -a
@@ -25,7 +32,7 @@ test -f "$JAR"
 echo "=== [ruoyi-CERS] building frontend $(date -Is) ==="
 cd ruoyi-ui
 npm install --no-audit --no-fund --legacy-peer-deps --prefer-offline
-NODE_OPTIONS="--openssl-legacy-provider --max-old-space-size=768" npm run build:prod
+NODE_OPTIONS="--max-old-space-size=768" npm run build:prod
 test -f dist/index.html
 
 cd "$REPO_ROOT"
