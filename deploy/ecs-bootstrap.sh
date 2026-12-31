@@ -2,8 +2,9 @@
 # ecs-bootstrap.sh — runs as root ON the ECS host (via Aliyun Cloud Assistant).
 # One-shot, idempotent: Node 16, ruoyi systemd unit, nginx site, both deploys,
 # GitHub Actions self-hosted runners. Runner tokens are passed via env only.
-set -uo pipefail
-exec > >(tee -a /var/log/ecs-bootstrap.log) 2>&1
+# NOTE: Cloud Assistant runs this with /bin/sh (dash-like); keep it POSIX and
+# let Cloud Assistant capture stdout instead of using bash process substitution.
+set -u
 echo "=== ecs-bootstrap start $(date -Is) ==="
 
 export JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk
