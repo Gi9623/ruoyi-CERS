@@ -85,6 +85,10 @@ if [ "$healthy" != "1" ]; then
   exit 1
 fi
 
-curl -fsS http://127.0.0.1/ | grep -q 'id="app"'
-curl -fsS http://127.0.0.1/prod-api/captchaImage | grep -q '"code":200'
+# Save responses to files first: with `set -o pipefail`, `curl | grep -q`
+# fails with curl exit 23 (SIGPIPE) as soon as grep finds a match and exits.
+curl -fsS http://127.0.0.1/ -o /tmp/ruoyi-home.html
+grep -q 'id="app"' /tmp/ruoyi-home.html
+curl -fsS http://127.0.0.1/prod-api/captchaImage -o /tmp/ruoyi-captcha.json
+grep -q '"code":200' /tmp/ruoyi-captcha.json
 echo "=== [ruoyi-CERS] deployment and smoke tests passed $(date -Is) ==="
