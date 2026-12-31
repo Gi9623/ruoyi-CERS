@@ -1,0 +1,29 @@
+name: Ops - run command on ECS
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: Shell command(s) to run on the ECS host (as root)
+        required: true
+        default: "uptime"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ruoyi-ops
+
+jobs:
+  ops:
+    runs-on: [self-hosted, ecs, ruoyi-cers]
+    timeout-minutes: 20
+    steps:
+      - name: Run command on ECS
+        shell: bash
+        env:
+          OPS_CMD: ${{ inputs.command }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$OPS_CMD" > /tmp/ops-cmd.sh
+          sudo -n bash /tmp/ops-cmd.sh
