@@ -12,9 +12,13 @@ ENV_FILE="$APP_ROOT/env"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JAVA_HOME=/usr/lib/jvm/java-1.8.0-openjdk
 export JAVA_HOME
-# /opt/node16 is installed by deploy/ecs-bootstrap.sh: webpack 4 / Vue CLI 4
-# does not build on the ECS default Node 20 (legacy OpenSSL provider flag denied).
-export PATH="/opt/node16/bin:$JAVA_HOME/bin:$PATH"
+# /opt/node16 and /opt/maven388 are installed by deploy/ecs-bootstrap.sh:
+# - webpack 4 / Vue CLI 4 does not build on the ECS default Node 20;
+# - the distro Maven 3.6.2 crashes on Java 8 (NoSuchMethodError ByteBuffer.mark),
+#   while Maven 3.8.8 runs on the same JDK 8.
+export PATH="/opt/maven388/bin:/opt/node16/bin:$JAVA_HOME/bin:$PATH"
+command -v mvn
+mvn -v | head -n 3 || true
 export MAVEN_OPTS="-Xmx512m"
 
 set -a

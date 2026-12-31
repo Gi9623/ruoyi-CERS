@@ -31,6 +31,20 @@ if [ -x /opt/node16/bin/node ]; then mark node16 ready; else
   if [ "$node_ok" = 1 ]; then mark node16 ready; else mark node16 FAIL; fi
 fi
 
+# ---- 1b. Portable Maven 3.8.8 (distro Maven crashes on Java 8) ----------------
+if [ -x /opt/maven388/bin/mvn ]; then mark maven ready; else
+  mvn_ok=0
+  for u in \
+    "https://maven.aliyun.com/repository/public/org/apache/maven/apache-maven/3.8.8/apache-maven-3.8.8-bin.tar.gz" \
+    "https://archive.apache.org/dist/maven/maven-3/3.8.8/binaries/apache-maven-3.8.8-bin.tar.gz" ; do
+    if curl -fsSL --max-time 240 -o /tmp/maven388.tar.gz "$u" && tar -tzf /tmp/maven388.tar.gz >/dev/null 2>&1; then
+      rm -rf /opt/maven388 /opt/apache-maven-3.8.8
+      if tar -xzf /tmp/maven388.tar.gz -C /opt && mv /opt/apache-maven-3.8.8 /opt/maven388; then mvn_ok=1; break; fi
+    fi
+  done
+  if [ "$mvn_ok" = 1 ]; then mark maven ready; else mark maven FAIL; fi
+fi
+
 # ---- 2. ruoyi-cers systemd unit ---------------------------------------------
 cat > /etc/systemd/system/ruoyi-cers.service <<'UNIT'
 [Unit]
@@ -174,6 +188,7 @@ get_runner() {
 }
 install_runner() {
   rdir="$1"; repo="$2"; labels="$3"; token="$4"; rname="$5"; short="${labels%%-*}"
+  if systemctl is-active --quiet "actions.runner.Gi9623-${repo}.${rname}.service"; then mark "runner_$short" ACTIVE_SKIP; return 0; fi
   if [ -z "$token" ]; then mark "runner_$short" NO_TOKEN; return 0; fi
   if ! get_runner "$rdir"; then mark "runner_$short" DOWNLOAD_FAIL; return 0; fi
   cd "$rdir" || return 0
